@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "Pendaftaran": {
+      "title": "Pendaftaran",
+      "description": "Data pendaftaran santri baru (PSB Online) Pondok Pesantren Al-Hidayah Mancak",
+      "type": "object",
+      "properties": {
+        "noPendaftaran": { "type": "string", "maxLength": 64 },
+        "tanggalDaftar": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 64 },
+        "jenjang": { "type": "string", "maxLength": 128 },
+        "jalur": { "type": "string", "maxLength": 64 },
+        "namaLengkap": { "type": "string", "maxLength": 256 },
+        "jenisKelamin": { "type": "string", "maxLength": 32 },
+        "nisn": { "type": "string", "maxLength": 32 },
+        "nik": { "type": "string", "maxLength": 32 },
+        "tempatLahir": { "type": "string", "maxLength": 128 },
+        "tanggalLahir": { "type": "string", "maxLength": 32 },
+        "asalSekolah": { "type": "string", "maxLength": 256 },
+        "namaAyah": { "type": "string", "maxLength": 256 },
+        "pekerjaanAyah": { "type": "string", "maxLength": 128 },
+        "namaIbu": { "type": "string", "maxLength": 256 },
+        "pekerjaanIbu": { "type": "string", "maxLength": 128 },
+        "noWhatsApp": { "type": "string", "maxLength": 32 },
+        "alamatLengkap": { "type": "string", "maxLength": 512 },
+        "hafalanQurAn": { "type": "string", "maxLength": 256 },
+        "catatanKhusus": { "type": "string", "maxLength": 512 }
+      },
+      "required": ["noPendaftaran", "namaLengkap", "jenjang", "noWhatsApp"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Pengaturan identitas resmi pesantren, pimpinan, kontak, dan biaya",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "maxLength": 256 },
+        "namaPendek": { "type": "string", "maxLength": 128 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "pimpinanNama": { "type": "string", "maxLength": 128 },
+        "pimpinanGelar": { "type": "string", "maxLength": 64 },
+        "pimpinanJabatan": { "type": "string", "maxLength": 128 },
+        "pimpinanFoto": { "type": "string", "maxLength": 512 },
+        "pimpinanSambutan": { "type": "string", "maxLength": 1024 },
+        "telepon": { "type": "string", "maxLength": 32 },
+        "whatsappPanitia": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 128 },
+        "alamat": { "type": "string", "maxLength": 512 },
+        "nspp": { "type": "string", "maxLength": 64 },
+        "npsnSmp": { "type": "string", "maxLength": 64 },
+        "npsnSma": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["nama", "telepon"]
+    },
+    "Berita": {
+      "title": "Berita",
+      "description": "Artikel publikasi kegiatan santri dan kajian keislaman pesantren",
+      "type": "object",
+      "properties": {
+        "judul": { "type": "string", "maxLength": 256 },
+        "slug": { "type": "string", "maxLength": 256 },
+        "kategori": { "type": "string", "maxLength": 64 },
+        "tanggal": { "type": "string", "maxLength": 64 },
+        "penulis": { "type": "string", "maxLength": 128 },
+        "ringkasan": { "type": "string", "maxLength": 512 },
+        "isi": { "type": "string", "maxLength": 10000 },
+        "gambar": { "type": "string", "maxLength": 512 },
+        "dibaca": { "type": "number" }
+      },
+      "required": ["judul", "kategori", "isi"]
+    },
+    "Galeri": {
+      "title": "Galeri",
+      "description": "Dokumentasi foto dan video profil pesantren",
+      "type": "object",
+      "properties": {
+        "judul": { "type": "string", "maxLength": 256 },
+        "kategori": { "type": "string", "maxLength": 64 },
+        "tipe": { "type": "string", "maxLength": 16 },
+        "url": { "type": "string", "maxLength": 512 },
+        "caption": { "type": "string", "maxLength": 512 },
+        "tanggal": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["judul", "kategori", "tipe", "url"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Daftar pengguna dengan hak akses admin pengurus",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/pendaftaran/{pendaftaranId}": {
+      "schema": "Pendaftaran",
+      "description": "Koleksi pendaftaran santri baru PSB online"
+    },
+    "/settings/{settingId}": {
+      "schema": "Settings",
+      "description": "Dokumen konfigurasi dan identitas pesantren"
+    },
+    "/berita/{beritaId}": {
+      "schema": "Berita",
+      "description": "Koleksi berita dan artikel keislaman"
+    },
+    "/galeri/{galeriId}": {
+      "schema": "Galeri",
+      "description": "Koleksi foto dan video profil pesantren"
+    },
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "Daftar akun pengurus terverifikasi"
+    }
+  }
+}

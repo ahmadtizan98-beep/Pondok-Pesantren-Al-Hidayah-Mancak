@@ -1,3 +1,15 @@
+import { 
+  collection, 
+  deleteDoc, 
+  doc, 
+  getDoc, 
+  getDocs, 
+  limit, 
+  setDoc, 
+  updateDoc 
+} from 'firebase/firestore';
+import { signInWithPopup, signOut } from 'firebase/auth';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import { BeritaArtikel, GaleriItem, PendaftaranPSB, SettingsPesantren } from '../types';
 import { BERITA_DATA, GALERI_DATA, INITIAL_PENDAFTARAN, INITIAL_SETTINGS, PONDOK_INFO } from './initialData';
 
@@ -7,7 +19,9 @@ const KEY_GALERI = 'alhidayah_galeri_v2';
 const KEY_SETTINGS = 'alhidayah_settings_v3';
 const KEY_ADMIN_LOGGED = 'alhidayah_admin_auth';
 
-// SETTINGS & IDENTITY STORAGE
+// -------------------------------------------------------------
+// SETTINGS
+// -------------------------------------------------------------
 export const getStoredSettings = (): SettingsPesantren => {
   try {
     const raw = localStorage.getItem(KEY_SETTINGS);
@@ -22,26 +36,40 @@ export const getStoredSettings = (): SettingsPesantren => {
   }
 };
 
-export const saveStoredSettings = (settings: SettingsPesantren): void => {
+export const saveStoredSettings = async (settings: SettingsPesantren): Promise<void> => {
   try {
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
     window.dispatchEvent(new Event('alhidayah_settings_updated'));
+
+    // Sync to Firestore
+    try {
+      await setDoc(doc(db, 'settings', 'general'), settings, { merge: true });
+    } catch (err) {
+      console.warn('Firestore settings sync skipped or offline:', err);
+    }
   } catch (err) {
     console.error('Failed to save settings', err);
   }
 };
 
-export const resetStoredSettings = (): SettingsPesantren => {
+export const resetStoredSettings = async (): Promise<SettingsPesantren> => {
   try {
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(INITIAL_SETTINGS));
     window.dispatchEvent(new Event('alhidayah_settings_updated'));
+    try {
+      await setDoc(doc(db, 'settings', 'general'), INITIAL_SETTINGS);
+    } catch (err) {
+      console.warn('Firestore reset skipped:', err);
+    }
     return INITIAL_SETTINGS;
   } catch {
     return INITIAL_SETTINGS;
   }
 };
 
-// REGISTRATIONS (PSB) STORAGE
+// -------------------------------------------------------------
+// PENDAFTARAN (PSB ONLINE)
+// -------------------------------------------------------------
 export const getStoredPendaftaran = (): PendaftaranPSB[] => {
   try {
     const raw = localStorage.getItem(KEY_PENDAFTARAN);
@@ -64,16 +92,19 @@ export const saveStoredPendaftaran = (data: PendaftaranPSB[]): void => {
   }
 };
 
-export const addPendaftaran = (data: Omit<PendaftaranPSB, 'id' | 'noPendaftaran' | 'tanggalDaftar' | 'status'>): PendaftaranPSB => {
+export const addPendaftaran = async (
+  data: Omit<PendaftaranPSB, 'id' | 'noPendaftaran' | 'tanggalDaftar' | 'status'>
+): Promise<PendaftaranPSB> => {
   const current = getStoredPendaftaran();
   const nextNum = current.length + 1;
   const padNum = String(nextNum).padStart(3, '0');
   const now = new Date();
   const tanggalDaftar = now.toISOString().split('T')[0];
+  const newId = 'psb-' + Date.now();
 
   const newEntry: PendaftaranPSB = {
     ...data,
-    id: 'psb-' + Date.now(),
+    id: newId,
     noPendaftaran: `PSB-2026-${padNum}`,
     tanggalDaftar,
     status: 'Menunggu Verifikasi',
@@ -81,22 +112,47 @@ export const addPendaftaran = (data: Omit<PendaftaranPSB, 'id' | 'noPendaftaran'
 
   const updated = [newEntry, ...current];
   saveStoredPendaftaran(updated);
+
+  // Save to Firebase Firestore
+  try {
+    await setDoc(doc(db, 'pendaftaran', newId), newEntry);
+    console.log('Pendaftaran berhasil disimpan ke Firestore:', newId);
+  } catch (error) {
+    console.warn('Firestore pendaftaran write fallback to local storage:', error);
+  }
+
   return newEntry;
 };
 
-export const updateStatusPendaftaran = (id: string, status: PendaftaranPSB['status']): void => {
+export const updateStatusPendaftaran = async (id: string, status: PendaftaranPSB['status']): Promise<void> => {
   const current = getStoredPendaftaran();
   const updated = current.map(item => item.id === id ? { ...item, status } : item);
   saveStoredPendaftaran(updated);
+
+  // Update in Firebase Firestore
+  try {
+    await updateDoc(doc(db, 'pendaftaran', id), { status });
+  } catch (error) {
+    console.warn('Firestore update status fallback:', error);
+  }
 };
 
-export const deletePendaftaran = (id: string): void => {
+export const deletePendaftaran = async (id: string): Promise<void> => {
   const current = getStoredPendaftaran();
   const updated = current.filter(item => item.id !== id);
   saveStoredPendaftaran(updated);
+
+  // Delete in Firebase Firestore
+  try {
+    await deleteDoc(doc(db, 'pendaftaran', id));
+  } catch (error) {
+    console.warn('Firestore delete fallback:', error);
+  }
 };
 
-// NEWS & ARTICLES STORAGE
+// -------------------------------------------------------------
+// BERITA & ARTIKEL
+// -------------------------------------------------------------
 export const getStoredBerita = (): BeritaArtikel[] => {
   try {
     const raw = localStorage.getItem(KEY_BERITA);
@@ -110,20 +166,31 @@ export const getStoredBerita = (): BeritaArtikel[] => {
   }
 };
 
-export const addBerita = (item: Omit<BeritaArtikel, 'id' | 'dibaca'>): BeritaArtikel => {
+export const addBerita = async (item: Omit<BeritaArtikel, 'id' | 'dibaca'>): Promise<BeritaArtikel> => {
   const current = getStoredBerita();
+  const newId = 'berita-' + Date.now();
   const newItem: BeritaArtikel = {
     ...item,
-    id: 'berita-' + Date.now(),
+    id: newId,
     dibaca: 1,
   };
   const updated = [newItem, ...current];
   localStorage.setItem(KEY_BERITA, JSON.stringify(updated));
   window.dispatchEvent(new Event('alhidayah_berita_updated'));
+
+  // Sync to Firestore
+  try {
+    await setDoc(doc(db, 'berita', newId), newItem);
+  } catch (error) {
+    console.warn('Firestore berita save fallback:', error);
+  }
+
   return newItem;
 };
 
-// GALLERY STORAGE
+// -------------------------------------------------------------
+// GALERI
+// -------------------------------------------------------------
 export const getStoredGaleri = (): GaleriItem[] => {
   try {
     const raw = localStorage.getItem(KEY_GALERI);
@@ -137,21 +204,34 @@ export const getStoredGaleri = (): GaleriItem[] => {
   }
 };
 
-export const addGaleri = (item: Omit<GaleriItem, 'id'>): GaleriItem => {
+export const addGaleri = async (item: Omit<GaleriItem, 'id'>): Promise<GaleriItem> => {
   const current = getStoredGaleri();
+  const newId = 'gal-' + Date.now();
   const newItem: GaleriItem = {
     ...item,
-    id: 'gal-' + Date.now(),
+    id: newId,
   };
   const updated = [newItem, ...current];
   localStorage.setItem(KEY_GALERI, JSON.stringify(updated));
   window.dispatchEvent(new Event('alhidayah_galeri_updated'));
+
+  // Sync to Firestore
+  try {
+    await setDoc(doc(db, 'galeri', newId), newItem);
+  } catch (error) {
+    console.warn('Firestore galeri save fallback:', error);
+  }
+
   return newItem;
 };
 
-// ADMIN SESSION
+// -------------------------------------------------------------
+// AUTH & ADMIN
+// -------------------------------------------------------------
 export const isAdminAuthenticated = (): boolean => {
-  return localStorage.getItem(KEY_ADMIN_LOGGED) === 'true';
+  const isPin = localStorage.getItem(KEY_ADMIN_LOGGED) === 'true';
+  const isGoogle = !!auth.currentUser;
+  return isPin || isGoogle;
 };
 
 export const setAdminAuthenticated = (val: boolean): void => {
@@ -159,10 +239,24 @@ export const setAdminAuthenticated = (val: boolean): void => {
     localStorage.setItem(KEY_ADMIN_LOGGED, 'true');
   } else {
     localStorage.removeItem(KEY_ADMIN_LOGGED);
+    signOut(auth).catch(() => {});
   }
 };
 
-// WHATSAPP URL GENERATOR
+export const loginWithGoogleAdmin = async () => {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    setAdminAuthenticated(true);
+    return result.user;
+  } catch (err) {
+    console.error('Google Sign-in failed', err);
+    throw err;
+  }
+};
+
+// -------------------------------------------------------------
+// WHATSAPP GENERATOR
+// -------------------------------------------------------------
 export const generateWhatsAppPSBUrl = (entry: PendaftaranPSB): string => {
   const settings = getStoredSettings();
   const targetPhone = settings.whatsappPanitia || PONDOK_INFO.whatsappPanitia;
@@ -193,7 +287,9 @@ Wassalamu'alaikum Wr. Wb.`;
   return `https://wa.me/${targetPhone}?text=${encodeURIComponent(message)}`;
 };
 
+// -------------------------------------------------------------
 // EXPORT TO CSV
+// -------------------------------------------------------------
 export const exportPendaftaranToCSV = (data: PendaftaranPSB[]): void => {
   const headers = [
     'No Pendaftaran',
@@ -244,7 +340,6 @@ export const exportPendaftaranToCSV = (data: PendaftaranPSB[]): void => {
   const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('link');
   const a = document.createElement('a');
   a.setAttribute('href', url);
   a.setAttribute('download', `Data_PSB_Ponpes_AlHidayah_Mancak_${new Date().toISOString().split('T')[0]}.csv`);

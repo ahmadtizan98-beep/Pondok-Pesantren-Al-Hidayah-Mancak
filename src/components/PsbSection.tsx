@@ -65,7 +65,7 @@ export const PsbSection: React.FC = () => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -91,8 +91,8 @@ export const PsbSection: React.FC = () => {
       return;
     }
 
-    // Save to store
-    const registered = addPendaftaran({
+    // Save to store and Firestore
+    const registered = await addPendaftaran({
       jenjang: formData.jenjang,
       jalur: formData.jalur,
       namaLengkap: formData.namaLengkap,

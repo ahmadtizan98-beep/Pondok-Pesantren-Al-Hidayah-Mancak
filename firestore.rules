@@ -1,0 +1,81 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Security Helpers
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'smpislamterpadualhidayah12@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Startup connection validation
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Validation for Pendaftaran PSB
+    function isValidPendaftaran(data) {
+      return data.keys().hasAll(['noPendaftaran', 'namaLengkap', 'jenjang', 'noWhatsApp']) &&
+        data.noPendaftaran is string && data.noPendaftaran.size() <= 64 &&
+        data.namaLengkap is string && data.namaLengkap.size() <= 256 &&
+        data.jenjang is string && data.jenjang.size() <= 128 &&
+        data.noWhatsApp is string && data.noWhatsApp.size() <= 32;
+    }
+
+    // Pendaftaran Collection: Public create & single-lookup, Admin management
+    match /pendaftaran/{pendaftaranId} {
+      allow get: if isValidId(pendaftaranId);
+      allow list: if isAdmin();
+      allow create: if isValidId(pendaftaranId) && isValidPendaftaran(incoming());
+      allow update, delete: if isAdmin();
+    }
+
+    // Settings Collection: Public read, Admin write
+    match /settings/{settingId} {
+      allow get, list: if isValidId(settingId);
+      allow write: if isAdmin();
+    }
+
+    // Berita & Artikel Collection: Public read, Admin write
+    match /berita/{beritaId} {
+      allow get, list: if isValidId(beritaId);
+      allow write: if isAdmin();
+    }
+
+    // Galeri Collection: Public read, Admin write
+    match /galeri/{galeriId} {
+      allow get, list: if isValidId(galeriId);
+      allow write: if isAdmin();
+    }
+
+    // Admins Collection
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
